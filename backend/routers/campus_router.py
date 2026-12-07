@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, File, UploadFile, Query, Request, Response
-from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_, cast, String, Float, func
 from sqlalchemy.exc import IntegrityError
@@ -27,6 +27,7 @@ from backend.models import (
 )
 from backend import ratelimit
 from backend.tokens import issue_token
+from backend.storage import save_file, cleanup_file, file_response
 from backend.uploader import validate_upload, safe_original_name, IMAGE_EXTENSIONS, ALLOWED_EXTENSIONS
 
 router = APIRouter(prefix="/api/campus", tags=["Campus services"])
@@ -465,13 +466,11 @@ async def upload(file: UploadFile = File(...), user=Depends(active_user), db: Se
     if ext not in ALLOWED_EXTENSIONS:
         fail("Unsupported file format. Allowed: PDF, JPG, JPEG, PNG.")
     content = await file.read(settings.MAX_UPLOAD_BYTES + 1)
-    content, metadata = validate_upload(content, ext)
+    content, metadata = await run_in_threadpool(validate_upload, content, ext)
     if db.query(CampusFile).filter_by(owner_id=user.id).count() >= settings.UPLOAD_QUOTA_PER_USER:
         fail("Upload quota reached", 429)
     name = uuid.uuid4().hex + ext
-    path = Path(settings.UPLOAD_DIR) / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content)
+    await run_in_threadpool(save_file, name, content, metadata["content_type"])
     try:
         db.add(CampusFile(
             name=name, owner_id=user.id, size=len(content),
@@ -481,7 +480,7 @@ async def upload(file: UploadFile = File(...), user=Depends(active_user), db: Se
         db.commit()
     except Exception:
         db.rollback()
-        path.unlink(missing_ok=True)
+        await run_in_threadpool(cleanup_file, name)
         raise
     return {"name": name, "size": len(content), "content_type": metadata["content_type"]}
 
@@ -500,13 +499,7 @@ def read_file(name: str, db: Session = Depends(get_db)):
     record = db.get(CampusFile, name)
     if not record or not _public_file_allowed(db, name):
         fail("Not found", 404)
-    path = Path(settings.UPLOAD_DIR) / name
-    if not path.is_file():
-        fail("Not found", 404)
-    return FileResponse(
-        path, filename=name, content_disposition_type="inline",
-        headers={"Cache-Control": "private, max-age=300", "Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"},
-    )
+    return file_response(name)
 
 
 @router.get("/private-files/{name}")
@@ -517,13 +510,7 @@ def private_file(name: str, user=Depends(active_user), db: Session = Depends(get
     rows = db.query(CampusListing).filter(cast(CampusListing.files, String).contains(name)).all()
     if record.owner_id != user.id and not any(name in (row.files or []) and owns_space(user, row.space_id) for row in rows):
         fail("Forbidden", 403)
-    path = Path(settings.UPLOAD_DIR) / name
-    if not path.is_file():
-        fail("Not found", 404)
-    return FileResponse(
-        path, filename=name, content_disposition_type="inline",
-        headers={"Cache-Control": "no-store", "Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"},
-    )
+    return file_response(name, private=True)
 
 
 # ---------- Listings ----------
