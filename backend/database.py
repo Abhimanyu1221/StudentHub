@@ -4,6 +4,22 @@ from backend.config import settings
 
 
 # ==========================================================
+# Database URL Configuration
+# ==========================================================
+
+database_url = settings.DATABASE_URL
+
+# Explicitly select psycopg2 for PostgreSQL
+# Fixes SQLAlchemy 2.1+ driver compatibility on Render
+if database_url.startswith("postgresql://"):
+    database_url = database_url.replace(
+        "postgresql://",
+        "postgresql+psycopg2://",
+        1
+    )
+
+
+# ==========================================================
 # Database Configuration
 # ==========================================================
 
@@ -15,7 +31,7 @@ engine_options = {
 
 
 # SQLite Configuration (Local Development)
-if settings.DATABASE_URL.startswith("sqlite"):
+if database_url.startswith("sqlite"):
 
     connect_args = {
         "check_same_thread": False,
@@ -24,7 +40,7 @@ if settings.DATABASE_URL.startswith("sqlite"):
 
 
 # PostgreSQL Configuration (Supabase Cloud)
-elif settings.DATABASE_URL.startswith("postgresql"):
+elif database_url.startswith("postgresql"):
 
     connect_args = {
         "sslmode": "require",
@@ -44,7 +60,7 @@ elif settings.DATABASE_URL.startswith("postgresql"):
 # ==========================================================
 
 engine = create_engine(
-    settings.DATABASE_URL,
+    database_url,
     connect_args=connect_args,
     **engine_options
 )
@@ -54,7 +70,7 @@ engine = create_engine(
 # SQLite-Specific Settings
 # ==========================================================
 
-if settings.DATABASE_URL.startswith("sqlite"):
+if database_url.startswith("sqlite"):
 
     @event.listens_for(engine, "connect")
     def _sqlite_pragmas(dbapi_connection, _record):
