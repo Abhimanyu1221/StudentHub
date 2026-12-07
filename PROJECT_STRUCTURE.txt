@@ -1,0 +1,184 @@
+StudentHub RC6 - Project Structure
+====================================
+
+Root directory: C:\Users\ABHIMANYU\Desktop\StudentHub_RC5
+
+------------------------------------------------------------------------------
+TOP-LEVEL DIRECTORY
+------------------------------------------------------------------------------
+
+.github/                GitHub Actions CI workflow configuration
+deploy/                 Production deployment templates (Caddyfile reverse proxy)
+backend/                FastAPI application source code (Python)
+frontend/               React Vite frontend application
+scripts/                Utility scripts (backup, cleanup, etc.)
+alembic.ini             Alembic database migration configuration
+.dockerignore           Docker ignore rules
+.env.example            Environment variable template (no secrets)
+.gitignore              Git ignore rules
+docker-compose.yml      Docker Compose: PostgreSQL + backend services
+DEPLOYMENT.md           Deployment guide (single Docker/VPS + split deployment)
+ARCHITECTURE.md         System architecture documentation
+README.md               Project overview, local setup, production, credentials
+CHANGELOG.md            Version history (RC2 through RC6)
+RC6_VALIDATION.md       PASS/FAIL/BLOCKED validation matrix with real outputs
+RC5_VALIDATION.md       Original RC5 validation report
+START_HERE.md           Quick start instructions
+run.py                  Backend startup script (uvicorn on port 8000)
+run.sh                  Linux/macOS startup script
+run.bat                 Windows startup script
+studenthub.db           Local SQLite development database (development only)
+studenthub.db-shm       SQLite WAL shared memory file
+studenthub.db-wal       SQLite WAL log file
+uploads/                Local file upload directory
+backups/                Backup output directory
+e2e-data/               E2E test temporary data
+
+------------------------------------------------------------------------------
+BACKEND DIRECTORY (backend/)
+------------------------------------------------------------------------------
+
+__pycache__/            Python bytecode cache (excluded from ZIP)
+auth.py                 Password hashing (bcrypt), JWT tokens, CSRF protection,
+                        session revocation via session_version, role-based
+                        access dependencies (require_super_admin,
+                        require_space_manager, require_student, verify_space_access)
+bootstrap.py            Interactive first-super-admin creator (no default
+                        credentials; prompts for username/password)
+campus_seed.py          Fictional demo content generator: 32 listings
+                        (4 per category across 8 modules), idempotent,
+                        non-destructive to real data
+config.py               Pydantic settings: SMTP, uploads, malware scan,
+                        rate limits, production guards (rejects SQLite in prod,
+                        requires explicit JWT_SECRET, disables DEMO_SEED)
+database.py             SQLAlchemy engine, session factory, Base declarative
+                        base, SQLite pragmas (foreign_keys=ON, WAL mode)
+Dockerfile              Multi-stage Docker image: Node frontend build +
+                        Python backend, runs alembic upgrade head + uvicorn
+emailer.py              SMTP delivery for verification and password-reset links;
+                        honest not_configured status when SMTP unset
+main.py                 FastAPI app: CORS, TrustedHost, security headers,
+                        CSP/HSTS, routers, /health check, SPA static serving
+migrations/             Alembic database migration scripts
+  versions/
+    001_initial.py          Initial schema + legacy user columns
+    002_campus.py           Campus listings, files, requests, saves; STUDENT role
+    003_notice_saves.py     Notice bookmarks table
+    004_account_tokens_and_claims.py
+                            AuthToken, NoticeFile tables; claim/community fields;
+                            demo flag; indexes
+    005_legacy_column_reconciliation.py
+                            Adds missing columns on older RC5 databases
+models.py               SQLAlchemy ORM models (12 tables): User, Space,
+                        Notice, NoticeFile, SpaceRequest, AuditEvent,
+                        AuthToken, CampusListing, CampusFile, CampusRequest,
+                        CampusSave, NoticeSave
+ratelimit.py            Process-local sliding-window rate limiter
+requirements.txt        Python package dependencies
+requirements-lock.txt   Locked Python dependency versions
+routers/                FastAPI route modules
+  admin_router.py       Super Admin: stats, spaces, managers, students,
+                        notices, audit, authorized CSV exports
+  auth_router.py        Login/logout (HttpOnly+CSRF cookies), verification,
+                        forgot/reset password, profile update
+  campus_router.py      All 8 campus modules: listings, drafts/publish/renew/
+                        status, claims/reports/contact, exports, demo refresh
+  manager_router.py     Manager: notice draft/publish/archive, attachment
+                        ownership, expiry validation
+  public_router.py      Public: spaces, notices, unified /api/search, manager
+                        directory, space requests
+  request_router.py     Space request submission and admin decision
+  upload_router.py      Notice file upload with validation and ownership check
+schemas.py              Pydantic request/response schemas with validation
+seed.py                 Official notice seed data (Fergusson College, Pune)
+tests/                  Backend test suite (33 tests, all passing)
+  conftest.py           Test DB setup (temporary SQLite via mkdtemp for Windows)
+  test_api.py           Public API and notice board tests
+  test_campus.py        Campus moderation, claims, account flows
+  test_migrations.py    Fresh install + repeat upgrade; legacy RC5 upgrade
+  test_rc6_regressions.py Regression tests for all RC5 defects fixed
+  test_security.py      CSRF, session revocation, IDOR, upload validation
+tokens.py               SHA-256 hashed single-use expiring account tokens
+uploader.py             Upload validation: extension whitelist, magic bytes,
+                        PIL image sanitize (metadata stripped), PDF signature
+                        scan, 10 MB limit, optional ClamAV (fail closed)
+
+------------------------------------------------------------------------------
+FRONTEND DIRECTORY (frontend/)
+------------------------------------------------------------------------------
+
+dist/                   Production build output (served by backend in prod)
+  index.html
+  assets/
+e2e/                    Playwright end-to-end tests
+  studenthub.spec.js    6 E2E tests: pages, search, draft/publish/approve,
+                        claim, recovery, mobile overflow
+playwright.config.js    Playwright configuration (Chromium, baseURL)
+node_modules/           npm dependencies (excluded from ZIP)
+public/
+  README.txt
+src/
+  api/client.js         Axios instance: baseURL=/api, withCredentials=true,
+                        auto-injects X-CSRF-Token and X-StudentHub-Client
+  App.jsx               React Router: all public, manager, admin, campus
+                        routes, protected route wrappers, * -> NotFound
+  main.jsx              React entry point (AuthProvider + Router + App)
+  index.css             Global styles: campus palette, responsive breakpoints
+                        (320/375/768/desktop), focus-visible states
+  components/
+    Footer.jsx          Site footer with quick links
+    Navbar.jsx          Responsive navigation with mobile toggle
+    NoticeCard.jsx      Notice card display component
+    StaffLayout.jsx     Layout wrapper for staff/admin pages
+  context/
+    AuthContext.jsx     Auth provider: login, logout, user session,
+                        automatic 401 -> sign-out handling
+  pages/
+    Campus.jsx          Campus browse, detail, form, account, moderation,
+                        admin, and recovery pages (forgot/reset/verify)
+    ChangePassword.jsx  Password change page
+    Home.jsx            Homepage with notice board overview
+    NotFound.jsx        404 page
+    SearchNotices.jsx   Unified search across notices and campus services
+    SavedNotices.jsx    Saved/bookmarked notices
+    Spaces.jsx          Public space listing
+    SpaceDetail.jsx     Individual space detail page
+    NoticeDetail.jsx    Individual notice detail page
+    RequestSpace.jsx    Space request form
+    ManagersDirectory.jsx Manager contact directory
+    manager/
+      CreateNotice.jsx  Manager notice creation (draft/publish)
+      EditNotice.jsx    Manager notice editing
+      ManagerDashboard.jsx Manager dashboard with campus stats
+      ManagerLogin.jsx  Manager login page
+    admin/
+      AdminDashboard.jsx Super admin dashboard with campus + notice stats
+      AdminLogin.jsx    Super admin login page
+      AllNotices.jsx    All notices management (archive/restore)
+      ManageManagers.jsx Manager CRUD (create, reset password)
+      ManageSpaces.jsx  Space CRUD (create, update)
+      SpaceRequests.jsx Space request review (approve/reject)
+
+------------------------------------------------------------------------------
+ENTRY POINTS
+------------------------------------------------------------------------------
+
+Backend entry point:  backend/main.py   (FastAPI app instance `app`)
+Backend runner:       run.py            (uvicorn backend.main:app on :8000)
+Frontend entry point: frontend/src/main.jsx (React DOM root rendering <App />)
+Frontend router:      frontend/src/App.jsx (React Router with all routes)
+
+------------------------------------------------------------------------------
+EXCLUDED FROM ZIP ARCHIVE
+------------------------------------------------------------------------------
+
+node_modules/           npm dependencies (regenerable via npm ci)
+.venv/ / venv/          Python virtual environment (regenerable via pip install)
+__pycache__/            Python bytecode cache
+*.pyc                   Compiled Python files
+.git/                   Git metadata
+.env                    Actual environment file with secrets (must not exist)
+*.db / *.db-shm / *.db-wal SQLite database files (contain data, regenerable)
+*.log                   Log files (may contain sensitive information)
+backups/                Backup directory (may contain personal data)
+e2e-data/               E2E test data directory
