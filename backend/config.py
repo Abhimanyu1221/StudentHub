@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     SMTP_STARTTLS: bool = True
     SMTP_SSL: bool = False
     SMTP_TIMEOUT_SECONDS: int = 10
+    BREVO_API_KEY: str = ""
+    BREVO_SENDER_EMAIL: str = ""
+    BREVO_SENDER_NAME: str = "StudentHub"
 
     # Uploads / malware scanning
     UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", "uploads")
